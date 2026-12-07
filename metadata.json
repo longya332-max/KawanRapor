@@ -1,0 +1,6 @@
+{
+  "name": "KawanRapor",
+  "description": "Aplikasi Rapor Siswa Sekolah Dasar (Kurikulum Merdeka) Semester 1 dan Semester 2 siap cetak A4.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
