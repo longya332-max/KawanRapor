@@ -1,14 +1,17 @@
 import { ChangeEvent, useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowUpCircle,
   ArrowUpRight,
   Check,
   CheckCircle2,
+  Code2,
   Copy,
   Download,
   ExternalLink,
   Eye,
   EyeOff,
+  Globe,
   Lock,
   Mail,
   MessageCircle,
@@ -115,6 +118,26 @@ export function SuperAdminView({
     'Penyelarasan regulasi Kepka BKPDM No. 020 Tahun 2026 (6 Agama & 8 Dimensi Profil Lulusan).\nPembaruan fitur Kunci & Upgrade Paket 1/2 Semester Admin Sekolah.\nPenambahan tombol Help & Update otomatis tanpa mengubah data pengguna.'
   );
   const [isPublishingRelease, setIsPublishingRelease] = useState(false);
+
+  // Blogspot Domain + Server Publik (.xml) generator state
+  const [blogspotDeployUrl, setBlogspotDeployUrl] = useState(() => {
+    if (typeof window !== 'undefined' && window.location?.origin) {
+      const origin = window.location.origin;
+      const isPreviewHost =
+        /^https?:\/\/ais-(dev|pre)-/i.test(origin) ||
+        /localhost|127\.0\.0\.1/i.test(origin);
+      return isPreviewHost ? '' : origin;
+    }
+    return '';
+  });
+  const [blogspotSiteTitle, setBlogspotSiteTitle] = useState(
+    'KawanRapor — Rapor Digital SD Kurikulum Merdeka'
+  );
+  const [blogspotSiteDesc, setBlogspotSiteDesc] = useState(
+    'Aplikasi Rapor Digital SD Kurikulum Merdeka — Nilai Akademik, Kokurikuler KBC & P5, Aspek Fisik, Presensi, dan Cetak Rapor A4.'
+  );
+  const [copiedBlogspotXml, setCopiedBlogspotXml] = useState(false);
+  const [blogspotFeedback, setBlogspotFeedback] = useState<string | null>(null);
 
   // Registration form state (Khusus Admin Sekolah)
   const [regForm, setRegForm] = useState<NewSchoolRegistrationInput>({
@@ -301,6 +324,129 @@ export function SuperAdminView({
     } finally {
       setIsPublishingRelease(false);
     }
+  };
+
+  const escapeXmlAttr = (raw: string) =>
+    raw
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&apos;');
+
+  const trimmedBlogspotUrl = blogspotDeployUrl.trim();
+  const isBlogspotUrlValid = /^https:\/\/[^\s/$.?#].[^\s]*$/i.test(trimmedBlogspotUrl);
+  const isBlogspotPreviewUrl = /^https?:\/\/ais-(dev|pre)-/i.test(trimmedBlogspotUrl);
+
+  const getSafeBlogspotTargetUrl = () => {
+    if (/^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(trimmedBlogspotUrl)) {
+      return trimmedBlogspotUrl.replace(/\/+$/, '');
+    }
+    return 'https://kawanrapor-xxxx.a.run.app';
+  };
+
+  const buildBlogspotThemeXml = () => {
+    const safeUrl = escapeXmlAttr(getSafeBlogspotTargetUrl());
+    const safeTitle = escapeXmlAttr(
+      blogspotSiteTitle.trim() || 'KawanRapor — Rapor Digital SD Kurikulum Merdeka'
+    );
+    const safeDesc = escapeXmlAttr(
+      blogspotSiteDesc.trim() ||
+        'Aplikasi Rapor Digital SD Kurikulum Merdeka — Pengelolaan Nilai, Kokurikuler, Presensi, dan Cetak Rapor A4.'
+    );
+    return `<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE html>
+<html b:css='false' b:defaultwidgetversion='2' b:layoutsVersion='3' b:responsive='true' expr:dir='data:blog.languageDirection' xmlns='http://www.w3.org/1999/xhtml' xmlns:b='http://www.google.com/2005/gml/b' xmlns:data='http://www.google.com/2005/gml/data' xmlns:expr='http://www.google.com/2005/gml/expr'>
+<head>
+  <meta charset='UTF-8'/>
+  <meta content='width=device-width, initial-scale=1.0, maximum-scale=1.0' name='viewport'/>
+  <meta content='${safeDesc}' name='description'/>
+  <meta content='${safeTitle}' property='og:title'/>
+  <meta content='${safeDesc}' property='og:description'/>
+  <title>${safeTitle}</title>
+  <b:skin><![CDATA[
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0C3838;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    }
+    #kawanrapor-app {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      border: 0;
+      display: block;
+      background: #F6F7F5;
+    }
+    #kawanrapor-hidden { display: none !important; }
+  ]]></b:skin>
+</head>
+<body>
+  <b:section id='kawanrapor-hidden' maxwidgets='1' showaddelement='no'/>
+  <iframe
+    allow='clipboard-read; clipboard-write; fullscreen'
+    allowfullscreen='allowfullscreen'
+    id='kawanrapor-app'
+    loading='eager'
+    src='${safeUrl}'
+    title='${safeTitle}'>
+  </iframe>
+  <noscript>
+    <p style='padding:24px;color:#fff;text-align:center;'>
+      Buka aplikasi KawanRapor secara langsung di:
+      <a href='${safeUrl}' style='color:#FCD34D;'>${safeUrl}</a>
+    </p>
+  </noscript>
+</body>
+</html>`;
+  };
+
+  const handleCopyBlogspotXml = async () => {
+    if (!isBlogspotUrlValid) {
+      setBlogspotFeedback(
+        'Tempel URL Server Publik (diawali https://...a.run.app) terlebih dahulu sebelum menyalin kode.'
+      );
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(buildBlogspotThemeXml());
+      setCopiedBlogspotXml(true);
+      setBlogspotFeedback(
+        'Kode XML Tema Blogspot berhasil disalin. Anda dapat menempelkannya pada Blogger → Tema → ▾ → Edit HTML → Simpan.'
+      );
+      window.setTimeout(() => setCopiedBlogspotXml(false), 2500);
+    } catch {
+      setBlogspotFeedback(
+        'Gagal menyalin otomatis. Silakan salin manual dari kotak pratinjau kode di bawah.'
+      );
+    }
+  };
+
+  const handleDownloadBlogspotXml = () => {
+    if (!isBlogspotUrlValid) {
+      setBlogspotFeedback(
+        'Tempel URL Server Publik hasil Deploy (contoh: https://kawanrapor-xxxx.a.run.app) di kolom URL terlebih dahulu.'
+      );
+      return;
+    }
+    const xml = buildBlogspotThemeXml();
+    const blob = new Blob([xml], { type: 'application/xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'tema-blogspot-kawanrapor.xml';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    setBlogspotFeedback(
+      'Berkas tema-blogspot-kawanrapor.xml berhasil diunduh! Lanjutkan ke Blogger.com → Tema → ▾ → Pulihkan → Upload file .xml.'
+    );
   };
 
   const handleSaveSuperAdminProfile = (e: React.FormEvent) => {
@@ -1312,7 +1458,224 @@ export function SuperAdminView({
       {/* SECTION 4: SISTEM API KEYS */}
       {activeSection === 'sa_api_keys' && <SuperAdminApiKeysPanel />}
 
-      {/* SECTION 5: PENGATURAN SISTEM, SIMULASI SESI & BACKUP GLOBAL */}
+      {/* SECTION 5: DOMAIN BLOGSPOT + SERVER APLIKASI KAWANRAPOR */}
+      {activeSection === 'sa_blogspot' && (
+        <div className="space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-slate-200 pb-5">
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F4C4C]">
+                <Globe className="w-3.5 h-3.5" />
+                <span>Integrasi Domain Blogspot &amp; Domain Kustom</span>
+              </div>
+              <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+                Hubungkan Aplikasi ke Blogspot (.xml)
+              </h1>
+              <p className="text-sm text-slate-600 max-w-3xl">
+                Jalankan KawanRapor secara penuh di alamat Blogspot atau domain khusus Anda
+                menggunakan berkas Tema Blogger (<code>.xml</code>) siap unggah.
+              </p>
+            </div>
+            <a
+              href="https://www.blogger.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 whitespace-nowrap shrink-0"
+            >
+              <span>Buka Blogger.com</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          </div>
+
+          {/* 4-Step Guide: Cara Kerja Domain Blogspot + Server Aplikasi KawanRapor */}
+          <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+            <div className="text-sm font-bold text-slate-900">
+              Cara Kerja Domain Blogspot + Server Aplikasi KawanRapor:
+            </div>
+            <ol className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs text-slate-700">
+              <li className="p-4 rounded-lg bg-[#F6F7F5] border border-slate-200 flex items-start gap-3">
+                <span className="w-6 h-6 rounded-md bg-[#0F4C4C] text-white font-mono font-bold text-xs flex items-center justify-center shrink-0">
+                  1
+                </span>
+                <p className="leading-relaxed">
+                  <strong>Deploy Aplikasi KawanRapor sekali saja</strong> (klik tombol{' '}
+                  <strong>Deploy</strong> di kanan atas untuk dapat alamat server publik{' '}
+                  <code className="font-mono text-[#0F4C4C]">https://...a.run.app</code> yang
+                  bisa dibuka di mode penyamaran tanpa login Google).
+                </p>
+              </li>
+
+              <li className="p-4 rounded-lg bg-[#F6F7F5] border border-slate-200 flex items-start gap-3">
+                <span className="w-6 h-6 rounded-md bg-[#0F4C4C] text-white font-mono font-bold text-xs flex items-center justify-center shrink-0">
+                  2
+                </span>
+                <p className="leading-relaxed">
+                  <strong>Tempel URL Server Publik</strong> tersebut di kolom bawah ini → klik{' '}
+                  <strong>Unduh Tema Blogspot (.xml)</strong>.
+                </p>
+              </li>
+
+              <li className="p-4 rounded-lg bg-[#F6F7F5] border border-slate-200 flex items-start gap-3">
+                <span className="w-6 h-6 rounded-md bg-[#0F4C4C] text-white font-mono font-bold text-xs flex items-center justify-center shrink-0">
+                  3
+                </span>
+                <p className="leading-relaxed">
+                  Buka <strong>Blogger.com → Tema → panah (▾) di samping Sesuaikan → Pulihkan → Upload file .xml</strong>{' '}
+                  (atau salin kode ke menu <strong>Edit HTML</strong>).
+                </p>
+              </li>
+
+              <li className="p-4 rounded-lg bg-[#F6F7F5] border border-slate-200 flex items-start gap-3">
+                <span className="w-6 h-6 rounded-md bg-[#0F4C4C] text-white font-mono font-bold text-xs flex items-center justify-center shrink-0">
+                  4
+                </span>
+                <p className="leading-relaxed">
+                  Atur <strong>Tema → ▾ → Setelan seluler → Desktop</strong>, lalu sambungkan
+                  domain khusus Anda di <strong>Setelan → Memublikasikan → Domain kustom</strong>.
+                  Pengunjung tetap membuka alamat Blogspot/Domain Khusus Anda, sementara aplikasi
+                  berjalan mulus di dalamnya!
+                </p>
+              </li>
+            </ol>
+          </div>
+
+          {blogspotFeedback && (
+            <div className="flex items-center justify-between gap-3 px-4 py-3 text-xs font-medium text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-lg">
+              <span>{blogspotFeedback}</span>
+              <button
+                type="button"
+                onClick={() => setBlogspotFeedback(null)}
+                className="text-emerald-700 hover:text-emerald-950 font-semibold shrink-0"
+              >
+                Tutup
+              </button>
+            </div>
+          )}
+
+          {/* Generator Form + Download CTA */}
+          <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
+            <div className="space-y-4">
+              <div>
+                <label
+                  htmlFor="blogspot-public-url"
+                  className="block text-xs font-semibold text-slate-800 mb-1.5"
+                >
+                  URL Server Publik Aplikasi KawanRapor <span className="text-rose-600">*</span>
+                </label>
+                <input
+                  id="blogspot-public-url"
+                  type="url"
+                  value={blogspotDeployUrl}
+                  onChange={(e) => {
+                    setBlogspotDeployUrl(e.target.value);
+                    if (blogspotFeedback) setBlogspotFeedback(null);
+                  }}
+                  placeholder="https://kawanrapor-xxxx.a.run.app"
+                  className="w-full px-3.5 py-2.5 text-sm font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F4C4C]/20 focus:border-[#0F4C4C]"
+                />
+
+                {isBlogspotPreviewUrl ? (
+                  <div className="mt-2 flex items-start gap-2 px-3 py-2 text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-md">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    <span>
+                      URL ini adalah tautan <strong>preview AI Studio</strong> yang masih
+                      memerlukan login Google. Klik tombol <strong>Deploy</strong> di kanan atas
+                      lalu tempel URL publik <code>https://...a.run.app</code> agar bisa dibuka
+                      pengunjung di mode penyamaran.
+                    </span>
+                  </div>
+                ) : isBlogspotUrlValid ? (
+                  <div className="mt-2 flex items-center gap-1.5 text-xs font-medium text-emerald-700">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>URL Server Publik valid &amp; siap diunduh menjadi Tema Blogspot (.xml).</span>
+                  </div>
+                ) : (
+                  <p className="mt-1.5 text-xs text-slate-500">
+                    Tempel alamat server publik hasil Deploy yang diawali{' '}
+                    <code className="font-mono">https://</code> (contoh:{' '}
+                    <code className="font-mono">https://kawanrapor-xxxx.a.run.app</code>).
+                  </p>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label
+                    htmlFor="blogspot-site-title"
+                    className="block text-xs font-medium text-slate-700 mb-1"
+                  >
+                    Judul Website / Tab Browser
+                  </label>
+                  <input
+                    id="blogspot-site-title"
+                    type="text"
+                    value={blogspotSiteTitle}
+                    onChange={(e) => setBlogspotSiteTitle(e.target.value)}
+                    placeholder="KawanRapor — Rapor Digital SD Kurikulum Merdeka"
+                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="blogspot-site-desc"
+                    className="block text-xs font-medium text-slate-700 mb-1"
+                  >
+                    Deskripsi Singkat (SEO Blogspot)
+                  </label>
+                  <input
+                    id="blogspot-site-desc"
+                    type="text"
+                    value={blogspotSiteDesc}
+                    onChange={(e) => setBlogspotSiteDesc(e.target.value)}
+                    placeholder="Aplikasi Rapor Digital SD Kurikulum Merdeka"
+                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={handleDownloadBlogspotXml}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#0F4C4C] hover:bg-[#0B3B3B] rounded-lg transition-colors"
+                >
+                  <Download className="w-4 h-4 shrink-0" />
+                  <span>Unduh Tema Blogspot (.xml)</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void handleCopyBlogspotXml()}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors"
+                >
+                  {copiedBlogspotXml ? (
+                    <>
+                      <Check className="w-4 h-4 text-emerald-600" />
+                      <span className="text-emerald-700">Kode XML Tersalin</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-4 h-4" />
+                      <span>Salin Kode XML (Edit HTML)</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <div className="pt-4 border-t border-slate-200 space-y-2">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                <Code2 className="w-3.5 h-3.5 text-[#0F4C4C]" />
+                <span>Pratinjau Isi File tema-blogspot-kawanrapor.xml</span>
+              </div>
+              <pre className="text-[11px] font-mono text-slate-700 bg-slate-50 border border-slate-200 rounded-lg p-4 overflow-x-auto max-h-64 leading-relaxed">
+                {buildBlogspotThemeXml()}
+              </pre>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SECTION 6: PENGATURAN SISTEM, SIMULASI SESI & BACKUP GLOBAL */}
       {activeSection === 'sa_system' && (
         <div className="space-y-6">
           <div className="border-b border-slate-200 pb-5">
@@ -1629,6 +1992,28 @@ export function SuperAdminView({
               </button>
             </div>
           </form>
+
+          {/* Pintasan Integrasi Blogspot */}
+          <div className="bg-white border border-slate-200 rounded-lg p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F4C4C]">
+                <Globe className="w-3.5 h-3.5" />
+                <span>Domain Blogspot + Server Aplikasi KawanRapor</span>
+              </div>
+              <p className="text-xs text-slate-600">
+                Unduh berkas <strong>Tema Blogspot (.xml)</strong> siap unggah untuk menu{' '}
+                <strong>Blogger → Tema → ▾ → Pulihkan</strong> atau <strong>Edit HTML</strong>.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onSelectSection('sa_blogspot')}
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#0F4C4C] hover:bg-[#0B3B3B] rounded-lg whitespace-nowrap shrink-0"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Buka Generator Tema Blogspot (.xml)</span>
+            </button>
+          </div>
         </div>
       )}
 

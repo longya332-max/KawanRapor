@@ -109,6 +109,7 @@ const SA_SECTION_TITLES: Record<SuperAdminSection, string> = {
   sa_tenants: 'Master Admin Sekolah',
   sa_register: 'Pendaftaran Admin Sekolah',
   sa_api_keys: 'Sistem API Keys',
+  sa_blogspot: 'Domain Blogspot (.xml)',
   sa_system: 'Sistem, Profil & Backup',
 };
 

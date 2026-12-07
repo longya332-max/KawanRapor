@@ -289,6 +289,7 @@ export type SuperAdminSection =
   | 'sa_tenants'
   | 'sa_register'
   | 'sa_api_keys'
+  | 'sa_blogspot'
   | 'sa_system';
 
 export interface PlatformState {

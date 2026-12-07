@@ -1,6 +1,7 @@
 import {
   Building2,
   ClipboardList,
+  Globe,
   Home,
   KeyRound,
   LayoutDashboard,
@@ -51,6 +52,12 @@ const SA_NAV_ITEMS: {
     id: 'sa_api_keys',
     label: 'Sistem API Keys',
     icon: KeyRound,
+    group: 'kelola',
+  },
+  {
+    id: 'sa_blogspot',
+    label: 'Domain Blogspot',
+    icon: Globe,
     group: 'kelola',
   },
   {
