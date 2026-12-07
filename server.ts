@@ -1,5 +1,7 @@
 import 'dotenv/config';
-import express, { NextFunction, Request, Response } from 'express';
+import express from 'express';
+import type { NextFunction, Request, Response } from 'express';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GoogleGenAI } from '@google/genai';
@@ -423,10 +425,17 @@ async function testOpenRouterApiKey(apiKey: string): Promise<{
 async function startServer() {
   const app = express();
   const port = Number(process.env.PORT) || 3000;
-  const isProduction = process.env.NODE_ENV === 'production';
+  const distDir = path.resolve(__dirname, 'dist');
+  const isProduction =
+    process.env.NODE_ENV !== 'development' &&
+    existsSync(path.join(distDir, 'index.html'));
 
   app.disable('x-powered-by');
   app.use(express.json({ limit: '64kb' }));
+
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true });
+  });
 
   app.use('/api/system/api-keys', requireSuperAdminApiGuard);
 
@@ -693,9 +702,8 @@ async function startServer() {
   });
 
   if (isProduction) {
-    const distDir = path.resolve(__dirname, 'dist');
     app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
+    app.use((_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));
     });
   } else {
